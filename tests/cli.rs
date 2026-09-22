@@ -1649,69 +1649,90 @@ fn test_version_prints_build_provenance() {
         .stdout(predicate::str::contains("built "));
 }
 
-/// repro_key: every report carries a deterministic localization label that
-/// survives idempotent replays (stable across same-key replays, distinct
-/// across distinct content) and is excluded from the semantic digest.
+/// The observation id is the report's session-log search token. The filing
+/// marker carries repository position, replays echo the same id, and neither
+/// stored labels nor JSON output reintroduce the retired repro_key.
 #[test]
-fn repro_key_is_labeled_deterministic_and_distinct() {
-    let home = tempfile::tempdir().unwrap();
-    let run = |title: &str, ik: Option<&str>| {
-        let mut c = assert_cmd::Command::cargo_bin("snag").unwrap();
-        c.env("XDG_DATA_HOME", home.path())
-            .env("HOME", home.path())
-            .env_remove("SNAG_CONTEXT_FILE");
-        c.arg("report")
+fn report_uses_observation_id_as_search_token() {
+    let ctx = TestContext::new();
+    let repo = tempfile::tempdir().unwrap();
+    review_filter_init_git_repo(repo.path(), "https://github.com/example/search-token.git");
+    let head = String::from_utf8(
+        Proc::new("git")
+            .args(["rev-parse", "HEAD"])
+            .current_dir(repo.path())
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .unwrap();
+    let short_head = &head.trim()[..12];
+
+    std::fs::write(repo.path().join("README.md"), "# changed\n").unwrap();
+    std::fs::write(repo.path().join("untracked.txt"), "new\n").unwrap();
+
+    let run = |title: &str, idempotency_key: &str, json: bool| {
+        let mut command = ctx.cmd();
+        command
+            .current_dir(repo.path())
+            .arg("report")
             .arg(title)
             .arg("--unowned")
             .arg("--kind")
             .arg("bug")
             .arg("--severity")
-            .arg("minor");
-        if let Some(k) = ik {
-            c.arg("--idempotency-key").arg(k);
+            .arg("minor")
+            .arg("--idempotency-key")
+            .arg(idempotency_key);
+        if json {
+            command.arg("--json");
         }
-        c.output().unwrap()
+        command.output().unwrap()
     };
-    let out1 = run("repro key test", Some("ik_rk"));
-    assert!(out1.status.success());
-    let text1 = String::from_utf8(out1.stdout).unwrap();
-    let key1 = text1
-        .lines()
-        .find_map(|l| l.strip_prefix("repro key: "))
-        .expect("repro key printed")
-        .to_string();
-    assert_eq!(key1.len(), 24);
 
-    // Idempotent replay: no duplicate, same key.
-    let out2 = run("repro key test", Some("ik_rk"));
+    let created = run("search token test", "ik_search_token", false);
+    assert!(created.status.success());
+    let created_stdout = String::from_utf8(created.stdout).unwrap();
+    let recorded_line = created_stdout
+        .lines()
+        .find(|line| line.starts_with("Recorded "))
+        .expect("filing marker");
+    let observation_id = recorded_line
+        .split_whitespace()
+        .nth(1)
+        .expect("observation id")
+        .to_string();
+    assert!(observation_id.starts_with("obs_"));
+    assert!(recorded_line.contains(&format!("main@{short_head} dirty=2")));
+    assert!(!created_stdout.contains("repro key"));
+
+    let replayed = run("search token test", "ik_search_token", false);
+    assert!(replayed.status.success());
+    let replayed_stdout = String::from_utf8(replayed.stdout).unwrap();
+    assert!(replayed_stdout.contains(&format!("Observation already exists: {observation_id}")));
+
+    let json_created = run("json search token test", "ik_json_search_token", true);
+    assert!(json_created.status.success());
+    let json_value: serde_json::Value = serde_json::from_slice(&json_created.stdout).unwrap();
     assert!(
-        String::from_utf8(out2.stdout)
-            .unwrap()
-            .contains("already exists")
+        json_value
+            .get("observation_id")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|value| value.starts_with("obs_"))
     );
-    let conn = rusqlite::Connection::open(home.path().join("snag/snag.sqlite")).unwrap();
-    let count: i64 = conn
+    assert!(json_value.get("repro_key").is_none());
+
+    let connection =
+        rusqlite::Connection::open(ctx.home_dir.path().join("snag/snag.sqlite")).unwrap();
+    let stored_repro_keys: i64 = connection
         .query_row(
-            "SELECT COUNT(*) FROM observations WHERE title = 'repro key test'",
+            "SELECT COUNT(*) FROM observations WHERE json_extract(labels_json, '$.repro_key') IS NOT NULL",
             [],
-            |r| r.get(0),
+            |row| row.get(0),
         )
         .unwrap();
-    assert_eq!(count, 1);
-    let stored: String = conn
-        .query_row("SELECT json_extract(labels_json, '$.repro_key') FROM observations WHERE title = 'repro key test'", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(stored, key1);
-
-    // Distinct content gets a distinct key.
-    let out3 = run("different repro content", None);
-    let key3 = String::from_utf8(out3.stdout)
-        .unwrap()
-        .lines()
-        .find_map(|l| l.strip_prefix("repro key: "))
-        .expect("repro key printed")
-        .to_string();
-    assert_ne!(key1, key3);
+    assert_eq!(stored_repro_keys, 0);
+    assert_eq!(obs_count(&ctx), 2);
 }
 
 /// Severity microcopy: a high-severity assertion with a thin body prints the

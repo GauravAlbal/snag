@@ -47,6 +47,7 @@ pub struct GitContext {
     pub git_branch: Option<String>,
     pub git_remote_aliases: Vec<String>,
     pub relative_cwd: Option<String>,
+    pub dirty_count: Option<usize>,
     pub warnings: Vec<String>,
 }
 
@@ -216,6 +217,21 @@ pub fn collect_git_context_with_budget(cwd: &Path, budget: Duration) -> Result<G
         if !prefix.is_empty() {
             ctx.relative_cwd = Some(prefix);
         }
+    }
+
+    if let Some(out) = run_git(
+        &["status", "--porcelain=v1", "--untracked-files=all"],
+        cwd,
+        deadline,
+        &mut ctx.warnings,
+    ) && out.status.success()
+    {
+        ctx.dirty_count = Some(
+            String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .filter(|line| !line.is_empty())
+                .count(),
+        );
     }
 
     Ok(ctx)

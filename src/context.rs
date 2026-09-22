@@ -238,7 +238,9 @@ fn apply_overrides(
     }
 }
 
-pub fn gather_context(args: &ReportArgs) -> Result<(SourceInfo, ContextInfo, Option<String>)> {
+pub fn gather_context(
+    args: &ReportArgs,
+) -> Result<(SourceInfo, ContextInfo, Option<String>, Option<usize>)> {
     let mut source = build_source();
 
     let cwd = env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
@@ -282,7 +284,7 @@ pub fn gather_context(args: &ReportArgs) -> Result<(SourceInfo, ContextInfo, Opt
             .map_err(|e| SnagError::ContextFileInvalid(e.to_string()))?;
     }
 
-    Ok((source, ctx_info, idempotency_key))
+    Ok((source, ctx_info, idempotency_key, git_ctx.dirty_count))
 }
 
 pub fn handle(args: crate::cli::ContextArgs) -> anyhow::Result<()> {
@@ -307,7 +309,7 @@ pub fn handle(args: crate::cli::ContextArgs) -> anyhow::Result<()> {
         affected_repos: vec![],
     };
 
-    let (_, ctx, _) = gather_context(&dummy_args)?;
+    let (_, ctx, _, _) = gather_context(&dummy_args)?;
 
     if args.format.as_deref() == Some("json") {
         // Versioned envelope: consumers must key on `schema_version`.

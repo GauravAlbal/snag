@@ -20,6 +20,7 @@ the release process.
 
 ### Changed
 - **CLI format values** are finite and enforced (`list`, `context`, `review next/list/summary/show/history`). The unused `export --format` flag is removed. `verify --quick` and `verify --full` are mutually exclusive.
+- **Report search token**: observation ids are now the sole session-log search token. Human filing markers include `branch@HEAD` plus dirty-file count, while the redundant generated `repro_key` label and output field are retired without changing legacy idempotency digests.
 
 
 ## [0.3.0] — 2026-08-12 (release publication hardening)

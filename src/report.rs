@@ -688,14 +688,14 @@ fn insert_created_observation(
     Ok(())
 }
 
-fn emit_response(want_json: bool, obs: &Observation, record_hash: &str) -> Result<()> {
-    let repro_key = obs
-        .labels
-        .as_ref()
-        .and_then(|l| l.get("repro_key"))
-        .cloned();
+fn emit_response(
+    want_json: bool,
+    obs: &Observation,
+    record_hash: &str,
+    dirty_count: Option<usize>,
+) -> Result<()> {
     if want_json {
-        let mut result = json!({
+        let result = json!({
             "schema_version": 1,
             "observation_id": obs.observation_id,
             "store_id": obs.store_id,
@@ -710,23 +710,37 @@ fn emit_response(want_json: bool, obs: &Observation, record_hash: &str) -> Resul
             "artifacts": obs.artifacts.len(),
             "warnings": []
         });
-        if let Some(k) = &repro_key {
-            result["repro_key"] = serde_json::json!(k);
-        }
         println!("{}", serde_json::to_string_pretty(&result)?);
     } else {
-        println!(
-            "Recorded {}  [sequence {}]",
-            obs.observation_id, obs.local_sequence
-        );
+        let repository_position = obs.context.repository.as_ref().and_then(|repository| {
+            Some((
+                repository.git_branch.as_deref()?,
+                repository.git_head.as_deref()?,
+            ))
+        });
+        match (repository_position, dirty_count) {
+            (Some((branch, head)), Some(count)) => println!(
+                "Recorded {}  [sequence {}]  {}@{} dirty={}",
+                obs.observation_id,
+                obs.local_sequence,
+                branch,
+                head.get(..12).unwrap_or(head),
+                count
+            ),
+            (Some((branch, head)), None) => println!(
+                "Recorded {}  [sequence {}]  {}@{} dirty=unknown",
+                obs.observation_id,
+                obs.local_sequence,
+                branch,
+                head.get(..12).unwrap_or(head)
+            ),
+            _ => println!(
+                "Recorded {}  [sequence {}]",
+                obs.observation_id, obs.local_sequence
+            ),
+        }
         println!("artifacts: {}", obs.artifacts.len());
         println!("sync: local");
-        if let Some(k) = &repro_key {
-            println!("repro key: {}", k);
-            println!(
-                "  record this key in the session notes so a session-search tool can localize this observation's filing session"
-            );
-        }
         // Severity microcopy: a high-severity assertion with a thin body is
         // the classic inflation signal — the queue trusts the assertion as a
         // prior, so the body is what lets the reviewer re-rank honestly.
@@ -751,7 +765,7 @@ pub fn handle(args: ReportArgs) -> Result<()> {
     let inputs = parse_inputs(&args)?;
 
     // 2. Gather Context, then apply explicit overrides.
-    let (source, context, gathered_idempotency_key) = gather_context(&args)?;
+    let (source, context, gathered_idempotency_key, dirty_count) = gather_context(&args)?;
     let idempotency_key = inputs.idempotency_key.clone().or(gathered_idempotency_key);
     let (source, mut context) = apply_overrides(
         source,
@@ -809,7 +823,7 @@ pub fn handle(args: ReportArgs) -> Result<()> {
     crate::failpoint::failpoint("after_seq");
 
     let obs_id = generate_id("obs");
-    let mut obs = Observation {
+    let obs = Observation {
         schema_version: 1,
         observation_id: obs_id.clone(),
         store_id: store.store_id.clone(),
@@ -836,25 +850,9 @@ pub fn handle(args: ReportArgs) -> Result<()> {
         owner_was_explicitly_unowned: inputs.ownership.was_explicitly_unowned(),
     };
 
-    // repro_key: a deterministic, store-scoped hash key that localizes this
-    // observation's filing session. Derived from the semantic digest
-    // (stable across idempotent replays), attached as a snag-owned label so
-    // it flows into the canonical payload and the agent packet, and printed
-    // at filing so the reporter can echo it into the session — that line is
-    // a session-search tool indexes that line verbatim.
-    // The digest function strips repro_key so tooling metadata never perturbs
-    // idempotency semantics.
+    // Legacy observations can still carry a repro_key label. The semantic
+    // digest strips that retired tooling field for replay compatibility.
     let semantic_digest = crate::idempotency::observation_semantic_digest(&obs);
-    let repro_key = {
-        let mut h = blake3::Hasher::new();
-        h.update(store.store_id.as_bytes());
-        h.update(b"|");
-        h.update(semantic_digest.as_bytes());
-        h.finalize().to_hex()[..24].to_string()
-    };
-    let mut labels = obs.labels.clone().unwrap_or_default();
-    labels.insert("repro_key".to_string(), repro_key);
-    obs.labels = Some(labels);
 
     use crate::record::{CanonicalRecordV1, RecordPayload};
     let canonical_record = CanonicalRecordV1 {
@@ -904,7 +902,7 @@ pub fn handle(args: ReportArgs) -> Result<()> {
     // written: the observation must be durably present.
     crate::failpoint::failpoint("after_commit");
 
-    emit_response(args.json, &obs, &record_hash)
+    emit_response(args.json, &obs, &record_hash, dirty_count)
 }
 
 fn list_json(rows: &mut rusqlite::Rows) -> anyhow::Result<()> {
