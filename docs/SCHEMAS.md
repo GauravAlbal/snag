@@ -120,10 +120,12 @@ process.
 1. `schema_version` must be `1`. A future major version is rejected with a
    typed error rather than misparsed.
 2. **Unknown fields are ignored** at every level (documented compatibility
-   rule). The example below includes a `task_id` key the schema does not
-   define — a wrapper may attach its own identifiers this way. If you want
-   wrapper data persisted on the observation, put it under `extra` instead,
-   which is stored verbatim.
+   rule). Any custom wrapper key outside the schema is ignored on parse; if you
+   want arbitrary wrapper metadata persisted on the observation, put it under
+   `extra`, which is stored verbatim.
+   *(Note: `execution.task_id` shown below is defined as a legacy-compatible
+   optional extension field in `schemas/snag-context-v1.schema.json`; see
+   [Legacy-compatible extension fields](#legacy-compatible-extension-fields).)*
 3. The document is read fresh on every `snag report` invocation — there is no
    daemon and no caching.
 4. The observation JSON, context JSON, and export stream are versioned public
@@ -147,9 +149,9 @@ process.
 }
 ```
 
-`task_id` is a wrapper-owned key: unknown keys are ignored by the reader, so
-it is safe to include; if you need it persisted on observations, mirror it
-under `extra`.
+`execution.task_id` is defined in `schemas/snag-context-v1.schema.json` as an
+optional legacy-compatible extension field; if you need arbitrary wrapper-only
+keys persisted verbatim on observations, put them under `extra`.
 
 ## Legacy-compatible extension fields
 

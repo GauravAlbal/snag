@@ -5,10 +5,11 @@ All notable changes to snag are documented here. Format follows
 [SemVer](https://semver.org/). See [docs/RELEASING.md](docs/RELEASING.md) for
 the release process.
 
-> **Version state on `main`:** development for v0.4.0; `snag --version` reports
-> `0.4.0-dev` on unreleased builds. The current release is `v0.3.0`
-> (Apache-2.0); the prior MIT release `v0.1.0` is retired (release and tag
-> removed). All versions from v0.1.1 onward are Apache-2.0.
+> **Version state:** Current released version is `v0.3.0` (`Cargo.toml` on this
+> branch is `0.3.0`, so `snag --version` reports `0.3.0 (rev ..., built ...)`).
+> Post-`0.3.0` changes staged under `[Unreleased]` below will move to `0.4.0-dev`
+> once `Cargo.toml` is bumped. (`v0.1.0` MIT is retired; all versions from
+> `v0.1.1` onward are Apache-2.0.)
 
 ## [Unreleased] — 0.4.0-dev
 
