@@ -26,8 +26,8 @@ cargo test --all-targets --all-features --no-fail-fast
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/GauravAlbal/snag/main/install.sh | bash
-# or
-cargo install --git https://github.com/GauravAlbal/snag
+# or pinned release from source
+cargo install --git https://github.com/GauravAlbal/snag --tag v0.3.0 --locked
 # or build from this checkout
 cargo install --path .
 ```
@@ -126,7 +126,7 @@ snag list                                    # all observations
 snag list --repo <id|alias> --kind bug --since 7d --limit 50 --format json
 snag show <observation-id>                   # immutable payload + context
 snag retract <observation-id>                # retract without deleting
-snag doctor                                  # paths, context source, health
+snag doctor                                  # paths, context source, fail-closed health (exits nonzero on store/DB errors; missing first-run store warns)
 ```
 
 ### Dispatch review work
@@ -187,8 +187,10 @@ before finalizing.
 
 ```sh
 snag verify          # quick: bounded suffix + predecessor-hash equality
-snag verify --full   # complete: whole chain, FK, artifacts, metadata
+snag verify --full   # complete: whole chain, FK, artifacts, metadata (--quick and --full are mutually exclusive)
 ```
+
+For remediation & export safety bounds: `review next/show --format agent` populates reducer-derived `allowed_actions`; claiming a `handled` or `deferred` observation is refused until `review reopen-remediation`; `export` rejects `--after-sequence >= --through-sequence` before touching disk.
 
 ## Recovery
 

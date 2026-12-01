@@ -13,20 +13,16 @@ in the wild.
   export; `verify --full` over the whole chain.
 - 71-test certified surface, three hard gates, CI on macOS + Linux.
 
-## v0.2 — generic context adapters and installation polish
+## v0.2 — agent integrations & installation polish (shipped)
 
-- More agent integrations (see [examples/agents/](../examples/agents/)) and
-  adapter guidance for custom wrappers.
-- Installation polish: evaluate crates.io, Homebrew tap, `cargo-binstall`,
-  and Nix packaging; signed release artifacts.
-- Schema/export compatibility tooling for downstream consumers.
+- Agent integrations under [examples/agents/](../examples/agents/) plus `snag init` setup.
+- Release/checksum installer (`install.sh`) and export/context contract tooling; stability and schema compatibility in [docs/STABILITY.md](STABILITY.md) and [docs/SCHEMAS.md](SCHEMAS.md).
 
-## v0.3 — optional downstream sink protocol
+## v0.3 — mandatory capture ownership & remediation protocol (shipped; see CHANGELOG.md)
 
-- A documented push interface so observations can flow to issue trackers,
-  analysis systems, or dashboards without custom polling.
-- The interface stays optional and generic — no single vendor sink is promised
-  as an OSS roadmap item.
+- Mandatory `--owner <id|alias|path|current>` / `--unowned` ownership on every `snag report` and JSON intake v2.
+- Full review/remediation lifecycle (`claim`, `release`, `heartbeat`, `assign-owner`, `disposition`, `reopen`, `relate`, `unrelate`, `promote`, `attach-task`, `attach-fix`, `attach-verification`, `mark-handled`, `reopen-remediation`, `verify-report`; post-`v0.3.0` on `main` adds fail-closed `doctor` and reducer-derived `allowed_actions` in `--format agent`).
+- Optional downstream sink integrations continue to consume the deterministic `snag export` JSONL stream rather than an in-binary push daemon.
 
 ## Explicitly not planned
 

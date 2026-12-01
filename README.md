@@ -415,14 +415,14 @@ See [Recovery runbook](docs/RUNBOOK.md) for detailed procedures.
 | Record a problem                  | `snag report ... --owner <repo>`, or `snag report ... --unowned`             |
 | Inspect captured context          | `snag context`                                                            |
 | Find and inspect observations     | `snag list`, `snag show`                                                  |
-| Review the queue                  | `snag review next`, `list`, `show`, `history`                             |
-| Claim work                        | `snag review claim`, `release`, `heartbeat`                               |
-| Assign work to an owner lane       | `snag review assign-owner`                                               |
+| Queue & inspect reviews           | `snag review next`, `list`, `summary`, `show`, `history` (`--format agent` includes `allowed_actions` post-`v0.3.0`) |
+| Claim or hand off work            | `snag review claim`, `release`, `heartbeat` (post-`v0.3.0`: claiming `handled`/`deferred` fails until `reopen-remediation`) |
+| Assign & track triage             | `snag review assign-owner`, `disposition`, `reopen`, `relate`, `unrelate` |
 | Link remediation                  | `snag review promote`, `attach-task`, `attach-fix`, `attach-verification` |
 | Close or reopen remediation       | `snag review mark-handled`, `reopen-remediation`                          |
 | Validate a completion report      | `snag review verify-report`                                               |
-| Export records                    | `snag export`                                                             |
-| Check integrity and configuration | `snag verify`, `snag doctor`                                              |
+| Export records                    | `snag export` (post-`v0.3.0`: rejects `--after-sequence >= --through-sequence`) |
+| Check integrity and configuration | `snag verify` (`--quick`/`--full` mutually exclusive post-`v0.3.0`), `snag doctor` (post-`v0.3.0`: fail-closed on errors; first-run missing store warns) |
 | Recover data                      | `snag backup`, `restore`, `rebuild`                                       |
 | Retract an incorrect report       | `snag retract`                                                            |
 
@@ -443,7 +443,7 @@ Install the current release with Rust:
 ```bash
 cargo install \
   --git https://github.com/GauravAlbal/snag \
-  --tag v0.2.0 \
+  --tag v0.3.0 \
   --locked
 ```
 
